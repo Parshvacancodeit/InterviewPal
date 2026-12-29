@@ -17,11 +17,13 @@ def evaluate(data):
     keywords = data.get("keywords", [])
 
     start = time.time()
-    semantic = get_semantic_similarity(user, reference)
+    semantic = get_semantic_similarity(user, reference, data.get("question", ""))
     keyword = get_keyword_overlap(user, keywords)
     confidence = get_confidence_score(user)
 
-    overall = round(semantic * 0.55 + keyword * 0.3 + confidence * 0, 2)
+    # Weights sum to 1 so a perfect answer scores 10. Confidence (answer length)
+    # only shapes the written feedback.
+    overall = round(semantic * 0.65 + keyword * 0.35, 2)
     feedback = generate_feedback(semantic, keyword, confidence)
 
     result = {

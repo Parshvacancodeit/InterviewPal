@@ -29,3 +29,7 @@ dist-ssr
 .env
 backend/.env
 
+
+# User data
+backend/uploads/
+backend/users.json

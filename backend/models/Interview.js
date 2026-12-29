@@ -20,6 +20,8 @@ const interviewSchema = new mongoose.Schema({
   interviewTitle: String,
   skill: String,
   difficulty: String,
+  // IDs of questions already asked, so /next-question does not repeat them
+  askedQuestions: { type: [String], default: [] },
   questions: [qaSchema], // 🧠 Holds all Q&As with scores/feedback
   completed: { type: Boolean, default: false },
   completedAt: Date,

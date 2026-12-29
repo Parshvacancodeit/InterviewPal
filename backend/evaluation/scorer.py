@@ -15,14 +15,28 @@ model = SentenceTransformer('all-mpnet-base-v2', device=device)
 nli_model = pipeline("text-classification", model="facebook/bart-large-mnli", device=0 if torch.cuda.is_available() else -1)
 
 
-def detect_contradiction(reference, user_answer):
-    """Check if the user answer contradicts the reference using NLI."""
-    result = nli_model(f"{reference} </s> {user_answer}")[0]
-    label = result['label']
-    score = result['score']
-    if label == "CONTRADICTION" and score > 0.7:
-        return True, score
-    return False, score
+CONTRADICTION_THRESHOLD = 0.9
+
+
+def detect_contradiction(question, reference, user_answer):
+    """Check if the user answer contradicts the reference using NLI.
+
+    - Uses the original sentences, not preprocessed text: stop word removal
+      drops "not", which is often the whole contradiction.
+    - Adds the question to both sides, so short answers like "It is a column
+      that ..." have something to refer to.
+    - Must hold in both directions. One direction alone flags too many correct
+      answers, and a wrong penalty is worse than a missed one.
+    """
+    ref = f"{question} {reference}".strip()
+    ans = f"{question} {user_answer}".strip()
+    results = nli_model([{"text": ref, "text_pair": ans}, {"text": ans, "text_pair": ref}], top_k=None)
+    # Labels are lowercase for this model
+    score = min(
+        next(r["score"] for r in result if r["label"].lower() == "contradiction")
+        for result in results
+    )
+    return score > CONTRADICTION_THRESHOLD, score
 
 
 def detect_keyword_contradiction(user_tokens):
@@ -39,7 +53,7 @@ def detect_keyword_contradiction(user_tokens):
     return contradictions
 
 
-def get_semantic_similarity(ans1, ans2):
+def get_semantic_similarity(ans1, ans2, question=""):
     """Compute semantic similarity with contradiction penalty."""
     ans1_clean = preprocessor.preprocess(ans1)
     ans2_clean = preprocessor.preprocess(ans2)
@@ -48,7 +62,7 @@ def get_semantic_similarity(ans1, ans2):
     sim = util.pytorch_cos_sim(emb[0], emb[1]).item() * 10  # Scale to 10
 
     # Apply contradiction penalty
-    contradiction, conf = detect_contradiction(ans2_clean, ans1_clean)
+    contradiction, conf = detect_contradiction(question, ans2, ans1)
     if contradiction:
         sim -= 2  # Mild penalty for contradiction
 
